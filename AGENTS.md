@@ -23,13 +23,15 @@ Compatible with both SDK Pack and NuGetizer. Does not require NuGetizer.
 | `src/Readme/build/Readme.props` | Defaults: `PackReadme`, `ReadmeExpandGitHubUrls` |
 | `src/Readme/build/Readme.targets` | Auto-pack, `CollectReplacementTokens`, `ProcessPackageReadme`, task UsingTasks |
 | `src/Readme/buildTransitive/*` | Re-exports `build/` for transitive imports |
+| `src/Readme/buildMultiTargeting/*` | Re-exports `build/` for the outer build of multi-targeted projects |
 | `src/ILRepack.targets` | Merges Markdig into `build/Readme.dll` |
 | `src/Tests/` | Unit tests on fixtures + SDK Pack / NuGetizer pack scenario tests |
 
 ## Design notes
 
 - **Intermediate path packing**: after include expansion, the packed source is always `$(BaseIntermediateOutputPath)$(PackageReadmeFile)` so both pack engines consume identical content.
-- **Dual hooks**: include processing always runs before `GenerateNuspec` / `_GetPackageFiles` (SDK Pack) and `GetPackageContents` (NuGetizer). `RetargetNuGetizerProcessedReadme` rewrites `@(PackageFile)` after NuGetizer inference because inference keys off project-directory identity, not intermediate paths.
+- **Dual hooks**: include processing always runs before `GenerateNuspec` / `_GetPackageFiles` (SDK Pack) and `GetPackageContents` (NuGetizer, through `RetargetNuGetizerProcessedReadme`, which rewrites `@(PackageFile)` after NuGetizer inference because inference keys off project-directory identity, not intermediate paths).
+- **Multi-targeting**: NuGet imports `build/` / `buildTransitive/` only in inner (per-TFM) builds and `buildMultiTargeting/` only in the outer build. SDK Pack packs in the outer build, so its hooks run there once. NuGetizer infers contents in each inner build (its outer `GetPackageContents` only collects them), so `RetargetNuGetizerProcessedReadme` skips `IsCrossTargetingBuild` and every inner build processes into the same intermediate file; `ProcessPackageReadme` writes only changed content, swapping it in with retries, so parallel inner builds don't clash.
 - **Warnings not errors**: missing includes / anchors call `Log.LogWarning` and leave markers in place.
 - **` ```exclude ` fences**: includes inside fenced code blocks with language `exclude` are left literal (for documenting include syntax).
 - **Fragment resolution**: explicit `<!-- #fragment -->` pairs win (placement controls whether a section title is included); otherwise GitHub heading auto-anchors match and **include the heading line** (e.g. `## Usage` for `#usage`).

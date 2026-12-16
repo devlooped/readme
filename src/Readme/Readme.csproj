@@ -78,6 +78,8 @@
                               Condition="Exists('$(MSBuildProjectDirectory)\build\Readme.dll')" />
       <TfmSpecificPackageFile Include="$(MSBuildProjectDirectory)\buildTransitive\Readme.props" PackagePath="buildTransitive/Readme.props" />
       <TfmSpecificPackageFile Include="$(MSBuildProjectDirectory)\buildTransitive\Readme.targets" PackagePath="buildTransitive/Readme.targets" />
+      <TfmSpecificPackageFile Include="$(MSBuildProjectDirectory)\buildMultiTargeting\Readme.props" PackagePath="buildMultiTargeting/Readme.props" />
+      <TfmSpecificPackageFile Include="$(MSBuildProjectDirectory)\buildMultiTargeting\Readme.targets" PackagePath="buildMultiTargeting/Readme.targets" />
       <TfmSpecificPackageFile Include="$(BaseIntermediateOutputPath)OSMFEULA.txt" PackagePath="OSMFEULA.txt"
                               Condition="Exists('$(BaseIntermediateOutputPath)OSMFEULA.txt')" />
       <TfmSpecificPackageFile Include="$(MSBuildThisFileDirectory)..\icon.png" PackagePath="icon.png"

@@ -77,7 +77,7 @@
     Ensure SDK Pack never sees PackageReadmeFile without a packed file (NU5039).
   -->
   <Target Name="ClearPackageReadmeWhenPackReadmeFalse"
-          BeforeTargets="GenerateNuspec;_GetPackageFiles;GetPackageContents;_GetPackageFilesFromPack"
+          BeforeTargets="GenerateNuspec;_GetPackageFiles;GetPackageContents"
           Condition="'$(PackReadme)' == 'false'">
     <PropertyGroup>
       <PackageReadmeFile></PackageReadmeFile>
@@ -114,10 +114,14 @@
     </ItemGroup>
   </Target>
 
-  <!-- Process includes + $token$ replacement + GitHub URLs; retarget pack sources to intermediate. -->
+  <!--
+    Process includes + $token$ replacement + GitHub URLs; retarget pack sources to intermediate.
+    SDK Pack hooks run once, in the outer build of a multi-targeted project (imported there via
+    buildMultiTargeting). NuGetizer runs this through RetargetNuGetizerProcessedReadme instead.
+  -->
   <Target Name="ProcessPackageReadme"
           DependsOnTargets="CollectReplacementTokens;$(ProcessPackageReadmeDependsOn)"
-          BeforeTargets="GenerateNuspec;_GetPackageFiles;GetPackageContents;_GetPackageFilesFromPack"
+          BeforeTargets="GenerateNuspec;_GetPackageFiles"
           Condition="'$(IsPackable)' == 'true' and '$(PackReadme)' == 'true' and '$(PackageReadmeFile)' != ''">
 
     <PropertyGroup>
@@ -191,11 +195,13 @@
     @(PackageFile) still BeforeTargets so AssignPackagePath (GetPackageContents body) snapshots
     the intermediate into @_PackageContent. AfterTargets would be too late for Pack.
     Safe no-op when NuGetizer is not present (PackageFile empty).
+    Multi-targeted: NuGetizer infers contents in each inner build and its outer GetPackageContents
+    only collects them, so skip the outer build. The inner builds write the same processed file.
   -->
   <Target Name="RetargetNuGetizerProcessedReadme"
           BeforeTargets="GetPackageContents"
           DependsOnTargets="ProcessPackageReadme"
-          Condition="'$(IsPackable)' == 'true' and '$(PackReadme)' == 'true'">
+          Condition="'$(IsPackable)' == 'true' and '$(PackReadme)' == 'true' and '$(IsCrossTargetingBuild)' != 'true'">
     <!-- Condition on items (not target): _ReadmeProcessedFile is set by ProcessPackageReadme. -->
     <ItemGroup Condition="'$(_ReadmeProcessedFile)' != '' and Exists('$(_ReadmeProcessedFile)')">
       <_ReadmePackageFile Include="@(PackageFile)"
