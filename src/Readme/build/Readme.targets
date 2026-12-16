@@ -20,7 +20,11 @@
              Condition="Exists('$(_ReadmeTaskAssembly)')" />
 
   <ItemGroup>
-    <!-- Readme should *always* be a private asset so it never becomes a package dependency. -->
+    <!--
+      Readme should *always* be a private asset so it never becomes a package dependency.
+      Only NuGetizer sees this (it reads PackageReference at pack time). SDK Pack reads restore
+      output, and restore never imports package targets, so SDK Pack consumers set PrivateAssets="all".
+    -->
     <PackageReference Update="Readme" PrivateAssets="all" Pack="false" />
   </ItemGroup>
 

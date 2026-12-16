@@ -76,6 +76,7 @@ public class PackScenarioTests
         var nuspec = ReadPackageEntry(nupkg, "SdkPackReadmeSample.nuspec");
         File.WriteAllText(Path.Combine(evidenceDir, "package.nuspec"), nuspec);
         Assert.Contains("<readme>readme.md</readme>", nuspec, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<dependency id=\"Readme\"", nuspec, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -218,6 +219,7 @@ public class PackScenarioTests
         var nuspec = ReadPackageEntry(nupkg, "SdkPackMultiReadmeSample.nuspec");
         File.WriteAllText(Path.Combine(evidenceDir, "package.nuspec"), nuspec);
         Assert.Contains("<readme>readme.md</readme>", nuspec, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<dependency id=\"Readme\"", nuspec, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -359,10 +361,12 @@ public class PackScenarioTests
 
         if (!csproj.Contains("PackageReference Include=\"Readme\""))
         {
-            // Omit PrivateAssets on purpose: build/Readme.targets must set it automatically.
+            // NuGetizer: omit PrivateAssets on purpose, build/Readme.targets must set it.
+            // SDK Pack reads restore output, which never sees that, so reference it as documented.
+            var privateAssets = useNuGetizer ? "" : " PrivateAssets=\"all\"";
             var packageRef = $"""
                   <ItemGroup>
-                    <PackageReference Include="Readme" Version="{packed.Version}" />
+                    <PackageReference Include="Readme" Version="{packed.Version}"{privateAssets} />
                   </ItemGroup>
                 </Project>
                 """;
