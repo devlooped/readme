@@ -10,6 +10,8 @@ public class PackScenarioTests
     static string ScratchRoot { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Temp", "grok-goal-c80e1987bd14", "implementer");
+    // Scenarios restore into their own packages folder, never the user's global one.
+    static string PackagesRoot { get; } = Path.Combine(ScratchRoot, "packages");
 
     static string FindRepoRoot()
     {
@@ -187,6 +189,73 @@ public class PackScenarioTests
         Assert.Contains("<license type=\"file\">OSMFEULA.txt</license>", nuspec, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void SdkPack_MultiTargeted_ProcessesReadme()
+    {
+        var evidenceDir = Path.Combine(ScratchRoot, "sdk-pack-multitarget");
+        Directory.CreateDirectory(evidenceDir);
+
+        var work = PrepareScenario("SdkPackMultiTarget", evidenceDir);
+        var packed = EnsureReadmePackage(evidenceDir);
+        InjectLocalFeedAndReference(work, packed, useNuGetizer: false);
+
+        var packLog = Path.Combine(evidenceDir, "pack.log");
+        var exit = RunDotnet($"pack \"{Path.Combine(work, "SdkPackMultiTarget.csproj")}\" -c Release -o \"{Path.Combine(work, "out")}\" -v:n", work, packLog);
+        Assert.True(exit == 0, $"SDK pack (multi-targeted) failed. See {packLog}\n{File.ReadAllText(packLog)}");
+
+        var nupkg = Directory.GetFiles(Path.Combine(work, "out"), "*.nupkg").Single();
+        var entries = ZipEntries(nupkg);
+        File.WriteAllLines(Path.Combine(evidenceDir, "nupkg-entries.txt"), entries);
+        Assert.Contains(entries, e => e == "lib/netstandard2.0/SdkPackMultiTarget.dll");
+        Assert.Contains(entries, e => e == "lib/net8.0/SdkPackMultiTarget.dll");
+        Assert.Single(entries, e => e.Equals("readme.md", StringComparison.OrdinalIgnoreCase));
+
+        var packageReadme = ReadPackageEntry(nupkg, "readme.md");
+        File.WriteAllText(Path.Combine(evidenceDir, "package-readme.md"), packageReadme);
+        Assert.Contains("Shared include for multi-targeted pack scenario.", packageReadme);
+        Assert.Contains("Package **SdkPackMultiReadmeSample** v1.0.0 (SdkPackMultiProduct).", packageReadme);
+
+        var nuspec = ReadPackageEntry(nupkg, "SdkPackMultiReadmeSample.nuspec");
+        File.WriteAllText(Path.Combine(evidenceDir, "package.nuspec"), nuspec);
+        Assert.Contains("<readme>readme.md</readme>", nuspec, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void NuGetizerPack_MultiTargeted_ProcessesReadme()
+    {
+        var evidenceDir = Path.Combine(ScratchRoot, "nugetizer-pack-multitarget");
+        Directory.CreateDirectory(evidenceDir);
+
+        var work = PrepareScenario("NuGetizerPackMultiTarget", evidenceDir);
+        var packed = EnsureReadmePackage(evidenceDir);
+        InjectLocalFeedAndReference(work, packed, useNuGetizer: true);
+
+        var buildLog = Path.Combine(evidenceDir, "build.log");
+        var exit = RunDotnet($"build \"{Path.Combine(work, "NuGetizerPackMultiTarget.csproj")}\" -c Release -v:n", work, buildLog);
+        Assert.True(exit == 0, $"NuGetizer build (multi-targeted) failed. See {buildLog}\n{File.ReadAllText(buildLog)}");
+
+        var packLog = Path.Combine(evidenceDir, "pack.log");
+        exit = RunDotnet($"pack \"{Path.Combine(work, "NuGetizerPackMultiTarget.csproj")}\" -c Release -o \"{Path.Combine(work, "out")}\" -v:n", work, packLog);
+        Assert.True(exit == 0, $"NuGetizer pack (multi-targeted) failed. See {packLog}\n{File.ReadAllText(packLog)}");
+
+        var nupkg = Directory.GetFiles(Path.Combine(work, "out"), "*.nupkg").Single();
+        var entries = ZipEntries(nupkg);
+        File.WriteAllLines(Path.Combine(evidenceDir, "nupkg-entries.txt"), entries);
+        Assert.Contains(entries, e => e == "lib/netstandard2.0/NuGetizerPackMultiTarget.dll");
+        Assert.Contains(entries, e => e == "lib/net8.0/NuGetizerPackMultiTarget.dll");
+        Assert.Single(entries, e => e.Equals("readme.md", StringComparison.OrdinalIgnoreCase));
+
+        var packageReadme = ReadPackageEntry(nupkg, "readme.md");
+        File.WriteAllText(Path.Combine(evidenceDir, "package-readme.md"), packageReadme);
+        Assert.Contains("Shared include for multi-targeted pack scenario.", packageReadme);
+        Assert.Contains("Package **NuGetizerPackMultiReadmeSample** v1.0.0 (NuGetizerPackMultiProduct).", packageReadme);
+
+        var nuspec = ReadPackageEntry(nupkg, "NuGetizerPackMultiReadmeSample.nuspec");
+        File.WriteAllText(Path.Combine(evidenceDir, "package.nuspec"), nuspec);
+        Assert.Contains("<readme>readme.md</readme>", nuspec, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<dependency id=\"Readme\"", nuspec, StringComparison.OrdinalIgnoreCase);
+    }
+
     static IReadOnlyList<string> ZipEntries(string nupkg)
     {
         using var zip = ZipFile.OpenRead(nupkg);
@@ -238,6 +307,12 @@ public class PackScenarioTests
         var version = fileName.Substring("Readme.".Length);
         File.WriteAllText(Path.Combine(evidenceDir, "readme-package-version.txt"), version);
 
+        // Local packs always reuse the same version: drop the copy restore extracted from an
+        // earlier pack so scenarios test the package just built.
+        var extracted = Path.Combine(PackagesRoot, "readme", version.ToLowerInvariant());
+        if (Directory.Exists(extracted))
+            Directory.Delete(extracted, recursive: true);
+
         // Package itself must be marked as a development dependency in the nuspec.
         var readmeNuspec = ReadPackageEntry(nupkg!, "Readme.nuspec");
         File.WriteAllText(Path.Combine(evidenceDir, "readme-package.nuspec"), readmeNuspec);
@@ -253,6 +328,9 @@ public class PackScenarioTests
         var nugetConfig = $"""
             <?xml version="1.0" encoding="utf-8"?>
             <configuration>
+              <config>
+                <add key="globalPackagesFolder" value="{PackagesRoot}" />
+              </config>
               <packageSources>
                 <clear />
                 <add key="local" value="{packed.FeedDir}" />
@@ -317,6 +395,9 @@ public class PackScenarioTests
             UseShellExecute = false,
             CreateNoWindow = true,
         };
+        // A reused MSBuild node inherits the redirected stdout and keeps ReadToEnd blocked forever
+        // (multi-targeted builds spawn such nodes for the parallel inner builds).
+        psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEnd();
         var stderr = p.StandardError.ReadToEnd();

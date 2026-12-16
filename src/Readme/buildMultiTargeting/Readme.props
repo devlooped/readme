@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <!-- Outer (cross-targeting) build of multi-targeted projects, where SDK Pack runs. -->
+  <Import Project="..\build\Readme.props" Condition="Exists('..\build\Readme.props')" />
+</Project>

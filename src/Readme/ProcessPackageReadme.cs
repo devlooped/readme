@@ -115,9 +115,50 @@ public class ProcessPackageReadme : Task
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
 
-        File.WriteAllText(OutputFile, content);
+        WriteIfChanged(OutputFile, content);
         Log.LogMessage(MessageImportance.Low, "Processed package readme: {0} -> {1}", SourceFile, OutputFile);
         return !Log.HasLoggedErrors;
+    }
+
+    /// <summary>
+    /// Writes <paramref name="content"/> unless the file already has it. The inner builds of a
+    /// multi-targeted project (NuGetizer infers package contents per target framework) process
+    /// the same readme into the same file, possibly in parallel: write to a temporary file, swap
+    /// it in, and retry while another build holds the file; once the content matches, we're done.
+    /// </summary>
+    static void WriteIfChanged(string path, string content)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                if (File.Exists(path) && string.Equals(File.ReadAllText(path), content, StringComparison.Ordinal))
+                    return;
+
+                File.WriteAllText(temp, content);
+                if (File.Exists(path))
+                    File.Replace(temp, path, null);
+                else
+                    File.Move(temp, path);
+
+                return;
+            }
+            catch (IOException) when (attempt < 10)
+            {
+                System.Threading.Thread.Sleep(50 * attempt);
+            }
+            catch (UnauthorizedAccessException) when (attempt < 10)
+            {
+                // File.Replace reports a destination opened by another reader this way on Windows.
+                System.Threading.Thread.Sleep(50 * attempt);
+            }
+            finally
+            {
+                if (File.Exists(temp))
+                    File.Delete(temp);
+            }
+        }
     }
 
     /// <summary>
