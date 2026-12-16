@@ -11,10 +11,10 @@ Adds automatic package readme packing and include-directive resolution at pack t
 Works with **SDK Pack** and **NuGetizer** (no NuGetizer required).
 
 ```xml
-<PackageReference Include="Readme" Version="*" />
+<PackageReference Include="Readme" Version="*" PrivateAssets="all" />
 ```
 
-You don't need to set `PrivateAssets=all`: Readme is a development dependency and automatically excludes itself from packed dependencies.
+Set `PrivateAssets="all"` so SDK Pack does not list Readme as a dependency of your package: SDK Pack takes dependencies from restore, which ignores the package's own settings. `dotnet add package` and Visual Studio add it for you, since Readme is a development dependency. NuGetizer excludes Readme without it.
 
 When the project is packable and a `readme.md` (or `$(PackageReadmeFile)`) is present:
 
